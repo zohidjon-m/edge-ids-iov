@@ -1,0 +1,45 @@
+services:
+  edge-ids:
+    build: ./ids_service
+    container_name: edge-ids
+    ports:
+      - "5000:5000"
+    mem_limit: 512m
+    cpus: 0.5
+    volumes:
+      - ./trained_models:/app/trained_models:ro
+      - ./data:/app/data:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  simulator:
+    build: ./simulator
+    container_name: simulator
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data:ro
+    depends_on:
+      edge-ids:
+        condition: service_healthy
+    environment:
+      - FLOWS_PER_SECOND=5
+      - IDS_URL=http://edge-ids:5000
+    restart: unless-stopped
+
+  dashboard:
+    build: ./dashboard
+    container_name: dashboard
+    ports:
+      - "8501:8501"
+    depends_on:
+      - edge-ids
+      - simulator
+    environment:
+      - IDS_URL=http://edge-ids:5000
+      - SIMULATOR_URL=http://simulator:8000
+    restart: unless-stopped
